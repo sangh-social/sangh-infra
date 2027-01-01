@@ -39,3 +39,5 @@ Your domain stays where it is. You only tell it that AWS answers for the subdoma
    ```
 
 **Do not go on to step 6 before this works.** AWS checks the certificate through this DNS, and the apply would wait for 20 minutes and then fail.
+
+If your domain has CAA records, leave them: the subdomain gets its own, which allows Amazon.

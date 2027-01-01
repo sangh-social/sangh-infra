@@ -12,6 +12,8 @@ Short instructions for doing something on AWS, or for finding out what is wrong.
 6. [First apply](setup/6-first-apply.md): staging itself
 7. [Secrets](setup/7-secrets.md): what the program needs to start
 
+If a step stops with an error, see [when setup fails](when-setup-fails.md).
+
 Then deploy the backend, from `monolith-backend` (task B12b).
 
 ## When an alarm fires
@@ -31,6 +33,9 @@ In the AWS console, choose the region **Singapore (ap-southeast-1)** at the top 
 
 ## Other jobs
 
+- **[Stop all costs now](aws-budget.md#stop-the-costs-now)**
+- [Delete everything](tear-down.md)
+- [Google and Apple sign-in](sign-in-providers.md)
 - [Change a secret](rotate-secrets.md)
 - [Change the domain](change-domain.md)
 - [Let GitHub plan and apply](switch-on-ci.md)

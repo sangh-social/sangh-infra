@@ -1,6 +1,6 @@
 # 6. First apply
 
-This creates staging. Check first that step 3's `dig` prints AWS's name servers.
+This creates staging. Check two things first: step 3's `dig` prints AWS's name servers, and your Lambda quota from step 1 is at least 110.
 
 1. Lambda cannot create a function without an image, and ours does not exist yet. This puts a stand-in in the registry:
 
@@ -26,6 +26,6 @@ This creates staging. Check first that step 3's `dig` prints AWS's name servers.
    make output STACK=staging
    ```
 
-If it stops halfway, fix the cause and run it again: Terraform continues where it stopped.
+If it stops halfway, fix the cause and run it again: Terraform continues where it stopped. Common errors are in [when setup fails](../when-setup-fails.md).
 
 **Nothing answers yet.** The API's address gives an error until the secrets exist (step 7) and the real image is deployed. The warm-up and the daily sweep are off until then: after the first good deploy, remove `schedules_enabled = false` from `envs/staging/main.tf` and apply again.

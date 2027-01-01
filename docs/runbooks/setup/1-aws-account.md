@@ -15,6 +15,15 @@ The account is old, so also look for leftovers:
 6. Open **IAM**, then **Users**. Remove users and access keys you do not recognise or need.
 7. In **IAM**, then **Identity providers**, check whether `token.actions.githubusercontent.com` is there. If it is, tell whoever maintains this repository before step 2 of the setup: AWS allows only one.
 
+## Check how many functions may run at once
+
+Anyone can call the API's address, so this number decides how much a flood of requests can cost. Old accounts often have 1,000, new ones 10.
+
+1. Choose the region **Singapore** at the top right.
+2. Open **Service Quotas**, **AWS services**, **AWS Lambda**, **Concurrent executions**. Note the **applied** value.
+3. **110 or more:** nothing to do. Staging limits the API to 10 copies (`api_reserved_concurrency` in `envs/staging/main.tf`).
+4. **Less than 110:** change that setting to `-1` in a pull request before the first apply of staging. AWS always keeps 100 for other functions, so it would refuse 10; your low quota is then the limit. Set it back to 10 when AWS raises the quota.
+
 ## Create your own user
 
 This uses IAM Identity Center, which AWS recommends for people. It is free. It also creates an AWS "organization" around your account, which is free and changes nothing else.

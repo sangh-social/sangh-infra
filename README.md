@@ -24,7 +24,7 @@ phone ──▶ CloudFront ──▶ sangh-staging-api ──▶ Neon (Postgres)
 
 ## Start
 
-You need Docker, Make, `jq` and `openssl`. Terraform and the AWS CLI run in Docker.
+You need Docker, Make, `jq`, `openssl` and Python 3. Terraform and the AWS CLI run in Docker.
 
 ```sh
 make setup   # git hooks, once (needs Go)
@@ -39,6 +39,8 @@ To change something later: edit, `make check`, open a pull request, merge, then 
 A changed setting or secret works only after `make restart ENV=staging` or the next deploy, because both functions run a fixed version.
 
 ## What it costs
+
+**A flood of requests is the real risk.** Anyone can call the API, so staging runs at most 10 copies of it: about $8 a day for Lambda in the worst case. CloudFront and logs have no such limit. The budget only sends emails, hours late. To stop everything at once: `make stop ENV=staging` ([runbook](docs/runbooks/aws-budget.md)).
 
 About **$0.60 a month**, plus tax, at staging's traffic. Prices are for Singapore, from AWS's pricing pages on 1 January 2027. The account is too old for AWS's free credits, so only limits that never expire are counted.
 

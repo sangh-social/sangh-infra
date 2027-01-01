@@ -16,7 +16,7 @@ The database is created by hand once. Terraform does not know about it, so no Te
 
 The program signs in as `sangh_app`, which cannot change the tables. Only deploys use `sangh_migrator`, which can.
 
-1. In **Connect**, turn **Connection pooling** off and copy the address of the owner. This is the **direct** address.
+1. In **Connect**, turn **Connection pooling** off and choose the database `sangh`. This is the **direct** address. You need two parts of it: the host, between `@` and `/`, and the password of the owner, `neondb_owner`.
 2. Make two passwords, and keep them until step 7 in a password manager:
 
    ```sh
@@ -24,21 +24,23 @@ The program signs in as `sangh_app`, which cannot change the tables. Only deploy
    openssl rand -hex 24   # APP_PASSWORD
    ```
 
-3. In the `monolith-backend` folder, on its `staging` branch, run the script. `read -rs` keeps what you paste off the screen and out of your shell history.
+3. In the `monolith-backend` folder, on its `staging` branch, run this in `bash`. `read -rs` keeps what you paste off the screen and out of your shell history, and no password is part of a command that other programs can see.
 
    ```sh
-   read -rs OWNER_URL          # paste the owner's address, press Enter
+   read -r  PGHOST             # paste the host, press Enter
+   read -rs PGPASSWORD         # paste the owner's password, press Enter
    read -rs MIGRATOR_PASSWORD  # paste, press Enter
    read -rs APP_PASSWORD       # paste, press Enter
-   export OWNER_URL MIGRATOR_PASSWORD APP_PASSWORD
+   export PGHOST PGPASSWORD MIGRATOR_PASSWORD APP_PASSWORD
 
-   docker run --rm -i -e OWNER_URL -e MIGRATOR_PASSWORD -e APP_PASSWORD \
-     postgres:17-alpine sh -c 'psql "$OWNER_URL"' < deploy/postgres/roles.sql
+   docker run --rm -i -e PGHOST -e PGPASSWORD -e MIGRATOR_PASSWORD -e APP_PASSWORD \
+     -e PGUSER=neondb_owner -e PGDATABASE=sangh -e PGSSLMODE=require \
+     postgres:17-alpine psql < deploy/postgres/roles.sql
 
-   unset OWNER_URL MIGRATOR_PASSWORD APP_PASSWORD
+   unset PGHOST PGPASSWORD MIGRATOR_PASSWORD APP_PASSWORD
    ```
 
-   It prints nothing alarming and ends without `ERROR`. It is safe to run again.
+   It prints lines such as `CREATE ROLE` and `GRANT`, and none with `ERROR`. It is safe to run again.
 
 ## Build the two addresses for step 7
 
