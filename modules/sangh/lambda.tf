@@ -2,7 +2,7 @@
 # the image and which version is live (topic 18).
 
 locals {
-  settings = {
+  settings = merge({
     APP_ENV    = var.env
     LOG_LEVEL  = var.log_level
     LOG_FORMAT = "json"
@@ -18,7 +18,11 @@ locals {
     MAIL_FROM = "${var.mail_from_name} <${local.mail_address}>"
     # Signs in with REVIEW_ACCOUNT_CODE from SSM. No email is ever sent to it.
     REVIEW_ACCOUNT_EMAIL = "review@${var.domain}"
-  }
+    },
+    length(var.google_client_ids) == 0 ? {} : { GOOGLE_CLIENT_IDS = join(",", var.google_client_ids) },
+    # Apple's settings are all in SSM (`make apple-sign-in`). The program refuses to start
+    # with only some of them, so they must not be split between two places.
+  )
 }
 
 resource "aws_cloudwatch_log_group" "api" {
@@ -114,28 +118,10 @@ resource "aws_lambda_alias" "worker" {
 }
 
 # The API's own address. Anyone can call it, but without the secret that CloudFront adds
-# the program answers only /healthz. The worker has no address at all.
+# the program answers only /healthz. The worker has no address at all. The provider also
+# adds the two permissions that a public address needs.
 resource "aws_lambda_function_url" "api" {
   function_name      = aws_lambda_function.api.function_name
   qualifier          = aws_lambda_alias.api.name
   authorization_type = "NONE"
-}
-
-# A public address needs both permissions since October 2025.
-resource "aws_lambda_permission" "url" {
-  statement_id           = "public-url"
-  function_name          = aws_lambda_function.api.function_name
-  qualifier              = aws_lambda_alias.api.name
-  principal              = "*"
-  action                 = "lambda:InvokeFunctionUrl"
-  function_url_auth_type = "NONE"
-}
-
-resource "aws_lambda_permission" "url_invoke" {
-  statement_id             = "public-url-invoke"
-  function_name            = aws_lambda_function.api.function_name
-  qualifier                = aws_lambda_alias.api.name
-  principal                = "*"
-  action                   = "lambda:InvokeFunction"
-  invoked_via_function_url = true # only through the address, never directly
 }

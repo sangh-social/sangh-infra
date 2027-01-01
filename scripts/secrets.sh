@@ -6,6 +6,8 @@
 #   secrets.sh fill <env>            create what is missing; safe to run again
 #   secrets.sh set <env> <name>      replace one value
 #   secrets.sh rotate-origin <env>   change ORIGIN_SECRET without downtime
+#   secrets.sh end-rotation <env>    stop accepting the old ORIGIN_SECRET
+#   secrets.sh apple <env>           save the settings of Sign in with Apple
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -63,11 +65,24 @@ check() {
     JWT_KEY | JWT_KEY_PREVIOUS)
       [[ $(base64 -d <<<"$value" 2>/dev/null | wc -c) -ge 32 ]] || { echo "$name needs 32 bytes in base64" >&2; return 1; }
       ;;
-    ORIGIN_SECRET | ORIGIN_SECRET_PREVIOUS | INTERNAL_SECRET)
+    INTERNAL_SECRET)
       [[ ${#value} -ge 32 ]] || { echo "$name needs at least 32 characters" >&2; return 1; }
       ;;
     REVIEW_ACCOUNT_CODE)
       [[ $value =~ ^[0-9]{6}$ ]] || { echo "$name is not 6 digits" >&2; return 1; }
+      ;;
+    APPLE_CLIENT_ID)
+      [[ $value =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || { echo "$name is not a bundle id" >&2; return 1; }
+      ;;
+    APPLE_TEAM_ID | APPLE_KEY_ID)
+      [[ $value =~ ^[A-Z0-9]{10}$ ]] || { echo "$name is not 10 capital letters and digits" >&2; return 1; }
+      ;;
+    APPLE_PRIVATE_KEY)
+      if [[ $value != "-----BEGIN PRIVATE KEY-----"* ]] ||
+        ! openssl pkey -noout -text <<<"$value" 2>/dev/null | grep prime256v1 >/dev/null; then
+        echo "this is not the .p8 file from Apple" >&2
+        return 1
+      fi
       ;;
     *)
       echo "unknown secret: $name" >&2
@@ -84,18 +99,28 @@ ask() {
   put "$1" "$value"
 }
 
-# CloudFront adds ORIGIN_SECRET to every request, so it needs a copy.
-copy_origin_secret() {
-  local arn etag secret
-  arn=$(aws cloudfront list-key-value-stores \
-    --query "KeyValueStoreList.Items[?Name=='sangh-$env'].ARN | [0]" --output text)
-  if [[ -z $arn || $arn == None ]]; then
+# --- The origin secret lives in two places: SSM, which the API reads at start, and
+# CloudFront's store, which holds the value that is really being sent. ---
+
+find_store() {
+  store=$(aws cloudfront list-key-value-stores --output json |
+    jq -r --arg name "sangh-$env" '.KeyValueStoreList.Items[]? | select(.Name == $name) | .ARN')
+  if [[ -z $store ]]; then
     echo "CloudFront has no store yet: run make apply STACK=$env, then this again." >&2
     return 1
   fi
-  secret=$(get ORIGIN_SECRET)
-  etag=$(aws cloudfront-keyvaluestore describe-key-value-store --kvs-arn "$arn" --query ETag --output text)
-  arn=$arn etag=$etag secret=$secret jq -n '{KvsARN: env.arn, IfMatch: env.etag, Key: "ORIGIN_SECRET", Value: env.secret}' |
+}
+
+# Empty before the first `make secrets`.
+secret_in_use() {
+  aws cloudfront-keyvaluestore list-keys --kvs-arn "$store" --output json |
+    jq -r '.Items[]? | select(.Key == "ORIGIN_SECRET") | .Value'
+}
+
+send_from_cloudfront() {
+  local etag
+  etag=$(aws cloudfront-keyvaluestore describe-key-value-store --kvs-arn "$store" --query ETag --output text)
+  arn=$store etag=$etag secret=$1 jq -n '{KvsARN: env.arn, IfMatch: env.etag, Key: "ORIGIN_SECRET", Value: env.secret}' |
     ./aws.sh --json-input cloudfront-keyvaluestore put-key >/dev/null
   echo "copied ORIGIN_SECRET to CloudFront"
 }
@@ -112,27 +137,89 @@ case $command in
     exists REVIEW_ACCOUNT_CODE || put REVIEW_ACCOUNT_CODE "$(shuf --random-source=/dev/urandom -i 100000-999999 -n 1)"
     exists DATABASE_URL || ask DATABASE_URL
     exists MIGRATOR_DATABASE_URL || ask MIGRATOR_DATABASE_URL
-    copy_origin_secret
-    ;;
-  set)
-    if [[ $3 == ORIGIN_SECRET ]]; then
-      echo "use make rotate-origin-secret, or requests fail until both sides have the new value" >&2
+    find_store
+    in_use=$(secret_in_use)
+    saved=$(get ORIGIN_SECRET)
+    if [[ -z $in_use ]]; then
+      send_from_cloudfront "$saved"
+    elif [[ $in_use != "$saved" ]]; then
+      # The running API may not know the saved value yet, so do not send it.
+      echo "A change of ORIGIN_SECRET is half finished. Finish it: make rotate-origin-secret ENV=$env" >&2
       exit 1
     fi
+    ;;
+  set)
+    case $3 in
+      ORIGIN_SECRET | ORIGIN_SECRET_PREVIOUS)
+        echo "use make rotate-origin-secret: CloudFront and the API must change together" >&2
+        exit 1
+        ;;
+      APPLE_*)
+        echo "use make apple-sign-in: the program needs all of Apple's settings or none" >&2
+        exit 1
+        ;;
+    esac
     ask "$3"
     echo "Run make restart ENV=$env for the functions to read it."
     ;;
   rotate-origin)
-    # The API accepts both values before CloudFront starts sending the new one.
-    old=$(get ORIGIN_SECRET)
-    put ORIGIN_SECRET_PREVIOUS "$old"
-    put ORIGIN_SECRET "$(openssl rand -hex 32)"
+    # Safe to run again after a failure at any step. The API must accept the value that
+    # CloudFront sends now until the last step, so that one is kept as PREVIOUS. It comes
+    # from CloudFront, because SSM may already hold a new one from a failed run.
+    find_store
+    in_use=$(secret_in_use)
+    if [[ -z $in_use ]]; then
+      echo "CloudFront has no secret yet: run make secrets ENV=$env first." >&2
+      exit 1
+    fi
+    saved=$(get ORIGIN_SECRET)
+    put ORIGIN_SECRET_PREVIOUS "$in_use"
+    if [[ $saved == "$in_use" ]]; then
+      saved=$(openssl rand -hex 32)
+      put ORIGIN_SECRET "$saved"
+    else
+      echo "continuing a change that did not finish"
+    fi
     ./restart.sh "$env"
-    copy_origin_secret
-    echo "The old value still works. To end it, see docs/runbooks/rotate-secrets.md."
+    send_from_cloudfront "$saved"
+    echo "Done. The old value still works: after 10 minutes, run make end-rotation ENV=$env"
+    ;;
+  end-rotation)
+    find_store
+    # On lines of their own, so that a failed call stops the script.
+    in_use=$(secret_in_use)
+    saved=$(get ORIGIN_SECRET)
+    if [[ -z $in_use || $in_use != "$saved" ]]; then
+      echo "CloudFront still sends the old value. First run make rotate-origin-secret ENV=$env" >&2
+      exit 1
+    fi
+    aws ssm delete-parameter --name "$(path_of ORIGIN_SECRET_PREVIOUS)"
+    ./restart.sh "$env"
+    echo "The old value no longer works."
+    ;;
+  apple)
+    # Everything is asked and checked before anything is saved: a function that starts
+    # with only some of these stops with an error.
+    load_names
+    read -rp "Bundle id of the app, such as com.example.app: " client
+    read -rp "Team id, 10 characters: " team
+    read -rp "Key id, 10 characters: " key
+    read -rp "Path of the .p8 file: " file
+    check APPLE_CLIENT_ID "$client"
+    check APPLE_TEAM_ID "$team"
+    check APPLE_KEY_ID "$key"
+    private=$(<"${file/#\~/$HOME}")
+    check APPLE_PRIVATE_KEY "$private"
+    # Never replaced: the Apple tokens in the database could not be read any more.
+    exists APPLE_TOKEN_KEY || put APPLE_TOKEN_KEY "$(openssl rand -base64 32)"
+    put APPLE_PRIVATE_KEY "$private"
+    put APPLE_KEY_ID "$key"
+    put APPLE_TEAM_ID "$team"
+    put APPLE_CLIENT_ID "$client"
+    echo "Run make restart ENV=$env for the functions to read them."
     ;;
   *)
-    echo "usage: secrets.sh fill|set|rotate-origin <env> [name]" >&2
+    echo "usage: secrets.sh fill|set|rotate-origin|end-rotation|apple <env> [name]" >&2
     exit 1
     ;;
 esac

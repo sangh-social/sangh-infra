@@ -17,13 +17,15 @@ Requests fail between the two, for about a minute.
 make rotate-origin-secret ENV=staging
 ```
 
-The old value keeps working until you remove it. Wait 10 minutes for CloudFront, then:
+If it stops with an error, run it again: it continues where it stopped. Until then requests keep working, with the old value. `make secrets` also notices a half-finished change, and tells you to finish it instead of making it worse.
+
+Wait 10 minutes, until CloudFront sends the new value everywhere. Then end the old one:
 
 ```sh
-AWS_CLI_VERSION=2.44.11 AWS_PROFILE=sangh AWS_REGION=ap-southeast-1 \
-  scripts/aws.sh ssm delete-parameter --name /sangh/staging/ORIGIN_SECRET_PREVIOUS
-make restart ENV=staging
+make end-rotation ENV=staging
 ```
+
+Do not start a second rotation within those 10 minutes.
 
 **`JWT_KEY`:** first save the old value as `JWT_KEY_PREVIOUS`, or everyone is signed out. You can read it in the console, under **Systems Manager**, **Parameter Store**, **Show decrypted value**. Make the new one with `openssl rand -base64 32`.
 

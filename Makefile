@@ -52,9 +52,9 @@ ROOTS := bootstrap global envs/staging
 STACK_DIR = $(if $(filter global,$(STACK)),global,$(if $(filter staging,$(STACK)),envs/staging))
 
 .DEFAULT_GOAL := help
-.PHONY: help setup fmt fmt-check validate lint test test-edge shellcheck secret-scan secret-scan-staged check lock \
+.PHONY: help setup fmt fmt-check validate lint test test-edge test-scripts shellcheck secret-scan secret-scan-staged check lock \
         login logout whoami bootstrap plan apply output placeholder-image secrets secret restart rotate-origin-secret \
-        need-stack need-env
+        end-rotation apple-sign-in stop unlock destroy need-stack need-env
 
 help: ## List the commands
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-22s %s\n", $$1, $$2}'
@@ -84,6 +84,9 @@ test: validate ## Run the Terraform tests against a pretend AWS
 test-edge: ## Test the function that runs in CloudFront
 	$(DOCKER_RUN) node:$(NODE_VERSION) node --test modules/sangh/edge/viewer_request.test.mjs
 
+test-scripts: ## Test the secrets script against a pretend AWS
+	@python3 scripts/secrets_test.py
+
 lint: | $(CACHE) ## Look for mistakes in the Terraform files
 	$(TFLINT) --init
 	$(TFLINT) --recursive
@@ -98,7 +101,7 @@ secret-scan-staged: ## Scan staged changes for secrets (used by the git hook)
 	$(GITLEAKS) git --staged --no-banner --redact
 
 check: ## Run everything CI runs
-	@$(MAKE) --no-print-directory -j4 --output-sync=target fmt-check lint test test-edge shellcheck secret-scan
+	@$(MAKE) --no-print-directory -j4 --output-sync=target fmt-check lint test test-edge test-scripts shellcheck secret-scan
 
 # Every folder uses the same provider, so one big download is enough.
 lock: | $(CACHE) ## Record provider checksums after changing a provider version
@@ -148,8 +151,23 @@ secret: need-env ## Replace one secret: make secret ENV=staging NAME=DATABASE_UR
 restart: need-env ## Make new settings and secrets live, with the same code: make restart ENV=staging
 	@scripts/restart.sh $(ENV)
 
-rotate-origin-secret: need-env ## Change the secret between CloudFront and the API: make rotate-origin-secret ENV=staging
+rotate-origin-secret: need-env ## Change the secret between CloudFront and the API; safe to run again
 	@scripts/secrets.sh rotate-origin $(ENV)
+
+end-rotation: need-env ## Stop accepting the old secret, 10 minutes after rotate-origin-secret
+	@scripts/secrets.sh end-rotation $(ENV)
+
+apple-sign-in: need-env ## Save the settings of Sign in with Apple: make apple-sign-in ENV=staging
+	@scripts/secrets.sh apple $(ENV)
+
+stop: need-env ## EMERGENCY: take an environment offline to stop its costs: make stop ENV=staging
+	@scripts/stop.sh $(ENV)
+
+unlock: need-stack ## Remove a lock left by an apply that crashed: make unlock STACK=staging ID=<lock id>
+	$(call TF_AWS,$(STACK_DIR)) force-unlock "$(ID)"
+
+destroy: need-stack ## DELETE everything in a folder, after asking. Read docs/runbooks/tear-down.md first
+	$(call TF_AWS,$(STACK_DIR)) destroy
 
 
 need-stack:
