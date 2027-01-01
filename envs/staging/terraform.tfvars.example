@@ -1,0 +1,2 @@
+# Copy to terraform.tfvars, which git ignores. Use the same domain as in global/.
+domain = "sangh.example.com"

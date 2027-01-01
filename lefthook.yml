@@ -1,0 +1,11 @@
+# Git hooks, installed by `make setup`. They check and never change your files.
+lefthook: ./bin/lefthook
+
+pre-commit:
+  parallel: true
+  jobs:
+    - name: format
+      glob: "*.{tf,tfvars.example,hcl}"
+      run: make fmt-check
+    - name: secrets
+      run: make secret-scan-staged

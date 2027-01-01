@@ -1,0 +1,4 @@
+# Copy to terraform.tfvars, which git ignores. This repository is public: never
+# commit the real values.
+domain      = "sangh.example.com"
+alert_email = "you@example.com"

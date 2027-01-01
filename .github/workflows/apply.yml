@@ -1,0 +1,52 @@
+name: apply
+
+# Applies merges to main. Off until the repository variable APPLY_ENABLED is true, and it
+# needs a role that does not exist yet: see docs/runbooks/switch-on-ci.md. Until then,
+# changes are applied by hand with `make apply`.
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# One at a time, and never stopped halfway.
+concurrency:
+  group: apply
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    if: vars.APPLY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: staging # waits here for an approval
+    permissions:
+      contents: read
+      id-token: write # to sign in to AWS
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/sangh-infra-apply
+          aws-region: ap-southeast-1
+          mask-aws-account-id: true
+      - name: Apply
+        env:
+          TF_VAR_domain: ${{ secrets.DOMAIN }}
+          TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+          TF_CLI_ARGS_apply: -auto-approve -input=false
+          ACCOUNT: ${{ secrets.AWS_ACCOUNT_ID }}
+        run: |
+          echo "bucket = \"sangh-terraform-state-$ACCOUNT\"" > backend.hcl
+          mkdir -p "$HOME/.aws"
+          for stack in global staging; do
+            # These logs are public, and Terraform's output holds private values.
+            make apply STACK="$stack" > "$RUNNER_TEMP/apply.log" 2>&1 || {
+              echo "$stack failed. The error may hold private values: run make plan STACK=$stack on your computer."
+              exit 1
+            }
+            echo "$stack applied"
+          done

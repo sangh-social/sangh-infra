@@ -1,0 +1,56 @@
+name: plan
+
+# Comments on a pull request with the resources it would change. Off until the repository
+# variable PLAN_ENABLED is true: see docs/runbooks/switch-on-ci.md.
+
+on:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: plan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    # Never for forks or Dependabot. GitHub gives them no secrets and forks no AWS
+    # sign-in either; this only skips the job instead of failing it.
+    if: >-
+      vars.PLAN_ENABLED == 'true'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # to sign in to AWS
+      pull-requests: write # to comment
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/sangh-infra-plan
+          aws-region: ap-southeast-1
+          mask-aws-account-id: true
+      - name: Plan
+        env:
+          STATE_BUCKET: sangh-terraform-state-${{ secrets.AWS_ACCOUNT_ID }}
+          TF_VAR_domain: ${{ secrets.DOMAIN }}
+          TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+        run: |
+          failed=0
+          for dir in global envs/staging; do
+            scripts/plan-summary.sh "$dir" >> summary.md || failed=1
+            echo >> summary.md
+          done
+          exit "$failed"
+      - name: Comment
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr comment "$PR" --body-file summary.md --edit-last --create-if-none
