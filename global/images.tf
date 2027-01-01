@@ -1,5 +1,3 @@
-data "aws_caller_identity" "current" {}
-
 # One repository for every environment: production runs the image that passed on staging.
 # Storage costs $0.10 per GB a month.
 resource "aws_ecr_repository" "sangh" {
@@ -12,7 +10,8 @@ resource "aws_ecr_repository" "sangh" {
   }
 }
 
-# Lambda reads the image when a function is created or changed.
+# The policy AWS documents for functions in the same account. Lambda reads the image when a
+# function is created or changed, and again after a long time unused.
 resource "aws_ecr_repository_policy" "lambda" {
   repository = aws_ecr_repository.sangh.name
 
@@ -23,9 +22,6 @@ resource "aws_ecr_repository_policy" "lambda" {
       Effect    = "Allow"
       Principal = { Service = "lambda.amazonaws.com" }
       Action    = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"]
-      Condition = {
-        StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id }
-      }
     }]
   })
 }

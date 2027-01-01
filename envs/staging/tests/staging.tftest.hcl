@@ -96,7 +96,10 @@ run "settings" {
     log_level          = "debug"
     log_retention_days = 7
     schedules_enabled  = false
-    deploy_subject     = "repo:example@1/backend@2:ref:refs/heads/staging"
+    google_client_ids  = ["1-a.apps.googleusercontent.com", "1-b.apps.googleusercontent.com"]
+
+    api_reserved_concurrency = 10
+    deploy_subject           = "repo:example@1/backend@2:ref:refs/heads/staging"
   }
 
   # --- Functions ---
@@ -122,6 +125,14 @@ run "settings" {
       ["ORIGIN_SECRET", "INTERNAL_SECRET", "JWT_KEY", "DATABASE_URL", "MIGRATOR_DATABASE_URL", "REVIEW_ACCOUNT_CODE"],
     )) == 0])
     error_message = "Secrets come from SSM, never from Terraform."
+  }
+  assert {
+    condition     = aws_lambda_function.api.reserved_concurrent_executions == 10
+    error_message = "The cap on the public API is the cap on its cost."
+  }
+  assert {
+    condition     = alltrue([for f in [aws_lambda_function.api, aws_lambda_function.worker] : f.environment[0].variables["GOOGLE_CLIENT_IDS"] == "1-a.apps.googleusercontent.com,1-b.apps.googleusercontent.com"])
+    error_message = "The backend reads the ids as one list with commas."
   }
   assert {
     condition = (

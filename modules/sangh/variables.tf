@@ -39,9 +39,14 @@ variable "deploy_subject" {
 }
 
 variable "api_reserved_concurrency" {
-  description = "Most copies of the API at once, a cap on cost. -1 means no cap; AWS refuses a cap on accounts limited to 10 concurrent functions."
+  description = "Most copies of the API at once: the cap on what a flood of requests can cost. -1 means no cap."
   type        = number
-  default     = -1
+}
+
+variable "google_client_ids" {
+  description = "OAuth client ids whose Google sign-ins are accepted. Not secrets: every app carries its own. Empty turns Google sign-in off."
+  type        = list(string)
+  default     = []
 }
 
 variable "schedules_enabled" {

@@ -1,9 +1,6 @@
 # Runs with `make test` against a pretend AWS.
 
 mock_provider "aws" {
-  mock_data "aws_caller_identity" {
-    defaults = { account_id = "123456789012" }
-  }
   mock_resource "aws_sns_topic" {
     defaults = { arn = "arn:aws:sns:ap-southeast-1:123456789012:sangh-alarms" }
   }
@@ -27,8 +24,10 @@ run "global" {
     error_message = "The image that passed on staging must be the one that ships."
   }
   assert {
-    condition     = toset(aws_budgets_budget.monthly.notification[*].threshold) == toset([80, 100])
-    error_message = "The budget warns at 80% and 100%."
+    condition = toset([for n in aws_budgets_budget.monthly.notification : "${n.notification_type} ${n.threshold}"]) == toset([
+      "ACTUAL 80", "ACTUAL 100", "FORECASTED 100",
+    ])
+    error_message = "The budget warns at 80% and 100%, and when 100% is expected."
   }
 }
 

@@ -12,7 +12,8 @@ resource "aws_sns_topic_subscription" "email" {
 }
 
 # Budget emails go straight to the address, so they need no confirmation. The budget
-# covers the whole AWS account, including anything in it that is not ours.
+# covers the whole AWS account, including anything in it that is not ours. It only warns,
+# hours late, and stops nothing: `make stop` does that.
 resource "aws_budgets_budget" "monthly" {
   name         = "sangh-monthly"
   budget_type  = "COST"
@@ -26,13 +27,17 @@ resource "aws_budgets_budget" "monthly" {
   }
 
   dynamic "notification" {
-    for_each = [80, 100]
+    for_each = {
+      "80% spent"     = { type = "ACTUAL", percent = 80 }
+      "100% spent"    = { type = "ACTUAL", percent = 100 }
+      "100% expected" = { type = "FORECASTED", percent = 100 } # needs some weeks of history first
+    }
 
     content {
       comparison_operator        = "GREATER_THAN"
-      threshold                  = notification.value
+      threshold                  = notification.value.percent
       threshold_type             = "PERCENTAGE"
-      notification_type          = "ACTUAL"
+      notification_type          = notification.value.type
       subscriber_email_addresses = [var.alert_email]
     }
   }

@@ -105,9 +105,12 @@ resource "aws_cloudwatch_metric_alarm" "api_errors" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "api_latency" {
-  alarm_name          = "${local.name}-api-latency"
-  alarm_description   = "The slowest 5% of requests took over 1 s for 15 minutes. Runbook: ${local.runbooks}/api-latency.md"
-  namespace           = "AWS/Lambda"
+  alarm_name        = "${local.name}-api-latency"
+  alarm_description = "The slowest 5% of requests took over 1 s for 15 minutes. Runbook: ${local.runbooks}/api-latency.md"
+  namespace         = "AWS/Lambda"
+  # AWS recommends Average or Maximum for this metric and does not promise percentiles.
+  # Without them this alarm would stay quiet for ever, so the runbook has a check to do
+  # after the first traffic, and what to use instead.
   metric_name         = "UrlRequestLatency"
   dimensions          = { FunctionName = aws_lambda_function.api.function_name }
   extended_statistic  = "p95"
