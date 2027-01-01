@@ -1,0 +1,19 @@
+# Settings and state: they hold the domain, the account id and email addresses.
+*.tfvars
+backend.hcl
+*.tfstate
+*.tfstate.*
+*.tfplan
+.terraform/
+crash.log
+crash.*.log
+override.tf
+*_override.tf
+
+/bin/
+/.cache/
+.env
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json

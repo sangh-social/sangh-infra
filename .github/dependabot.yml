@@ -1,0 +1,10 @@
+version: 2
+updates:
+  - package-ecosystem: terraform
+    directories: [/bootstrap, /global, /envs/staging, /modules/sangh]
+    schedule: {interval: weekly}
+    groups:
+      terraform: {patterns: ["*"]}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
