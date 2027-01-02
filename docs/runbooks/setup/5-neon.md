@@ -7,7 +7,7 @@ The database is created by hand once. Terraform does not know about it, so no Te
 1. Sign up at [neon.com](https://neon.com) on the **Free** plan, with two-factor sign-in.
 2. Create a project:
    - Name: `sangh-staging`. Production gets a project of its own later.
-   - Postgres version: **17**, the same as in development.
+   - Postgres version: **18**, the same as in development.
    - Region: **AWS Asia Pacific (Singapore)**. It can never be changed.
    - Database name: `sangh`.
 3. In the project's settings, set the compute size to **0.25 CU** at most and minimum, and leave it to sleep after 5 minutes. The free plan has 100 CU-hours a month, which is about 13 hours awake a day.
@@ -35,7 +35,7 @@ The program signs in as `sangh_app`, which cannot change the tables. Only deploy
 
    docker run --rm -i -e PGHOST -e PGPASSWORD -e MIGRATOR_PASSWORD -e APP_PASSWORD \
      -e PGUSER=neondb_owner -e PGDATABASE=sangh -e PGSSLMODE=require \
-     postgres:17-alpine psql < deploy/postgres/roles.sql
+     postgres:18-alpine psql < deploy/postgres/roles.sql
 
    unset PGHOST PGPASSWORD MIGRATOR_PASSWORD APP_PASSWORD
    ```
