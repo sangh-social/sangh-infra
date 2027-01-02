@@ -1,6 +1,6 @@
 # 6. First apply
 
-This creates staging. Check two things first: step 3's `dig` prints AWS's name servers, and your Lambda quota from step 1 is at least 110.
+This creates staging. Check two things first: step 3's `dig` prints AWS's name servers, and `api_reserved_concurrency` fits your Lambda quota from step 1.
 
 1. Lambda cannot create a function without an image, and ours does not exist yet. This puts a stand-in in the registry:
 

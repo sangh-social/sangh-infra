@@ -27,7 +27,7 @@ If the cost comes from background jobs, do step 1 for `sangh-staging-worker` too
 1. Open **Billing and Cost Management**, **Cost Explorer**. Group by **Service**, this month, daily.
 2. Compare with the table in the [README](../../README.md). Normal is about $0.60, nearly all Route 53.
 3. What usually goes wrong:
-   - **Lambda, CloudFront or CloudWatch:** a robot, or the app repeating a request without a pause. With the API limited to 10 copies, Lambda can cost about $8 a day at most. CloudFront and logs have no such limit.
+   - **Lambda, CloudFront or CloudWatch:** a robot, or the app repeating a request without a pause. With at most 10 copies running, Lambda can cost about $8 a day at most. CloudFront and logs have no such limit.
    - **SQS:** two environments share one million free requests.
    - **Something we do not use:** an old project, or someone else in your account. If you do not recognise it, change your passwords, and follow AWS's [steps for a compromised account](https://repost.aws/knowledge-center/potential-account-compromise).
 

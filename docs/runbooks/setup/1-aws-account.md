@@ -9,7 +9,7 @@ Two sign-ins matter. The **root user** is the email address that created the acc
 3. Under **Multi-factor authentication (MFA)**, assign a device. An authenticator app or a passkey is fine.
 4. Under **Access keys**, delete any that exist.
 
-The account is old, so also look for leftovers:
+If the account was used before, also look for leftovers:
 
 5. Open **Billing and Cost Management** and check last month's bill. Our budget counts everything in the account, so delete what you no longer use.
 6. Open **IAM**, then **Users**. Remove users and access keys you do not recognise or need.
@@ -21,8 +21,8 @@ Anyone can call the API's address, so this number decides how much a flood of re
 
 1. Choose the region **Singapore** at the top right.
 2. Open **Service Quotas**, **AWS services**, **AWS Lambda**, **Concurrent executions**. Note the **applied** value.
-3. **110 or more:** nothing to do. Staging limits the API to 10 copies (`api_reserved_concurrency` in `envs/staging/main.tf`).
-4. **Less than 110:** change that setting to `-1` in a pull request before the first apply of staging. AWS always keeps 100 for other functions, so it would refuse 10; your low quota is then the limit. Set it back to 10 when AWS raises the quota.
+3. **10, as in our account on 2 January 2027:** nothing to do. The quota itself is the limit, and `api_reserved_concurrency` in `envs/staging/main.tf` is `-1`.
+4. **110 or more:** set `api_reserved_concurrency = 10` in a pull request before you apply staging, or nothing limits the cost. AWS always keeps 100 for other functions, so it refuses 10 below a quota of 110.
 
 ## Create your own user
 

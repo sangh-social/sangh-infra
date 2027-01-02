@@ -13,11 +13,11 @@ module "sangh" {
   log_level          = "debug"
   log_retention_days = 7
 
-  # Anyone can call the API's address, so this limits what a flood can cost: about $8 a
-  # day at 10. AWS keeps 100 for other functions, so 10 needs an account quota of at least
-  # 110. Check yours (docs/runbooks/setup/1-aws-account.md); with less, use -1, and the low
-  # quota is the cap.
-  api_reserved_concurrency = 10
+  # Anyone can call the API's address, so something must limit what a flood can cost. Our
+  # account may run only 10 functions at once, which is that limit: about $8 a day. AWS
+  # refuses a limit of our own (-1 means none) while the account's is below 110.
+  # When AWS raises the account's, set 10 here at once, or nothing limits the cost.
+  api_reserved_concurrency = -1
 
   # Turn on with the first real deploy (B12b).
   schedules_enabled = false
