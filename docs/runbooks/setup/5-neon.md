@@ -17,11 +17,11 @@ The database is created by hand once. Terraform does not know about it, so no Te
 The program signs in as `sangh_app`, which cannot change the tables. Only deploys use `sangh_migrator`, which can.
 
 1. In **Connect**, turn **Connection pooling** off and choose the database `sangh`. This is the **direct** address. You need two parts of it: the host, between `@` and `/`, and the password of the owner, `neondb_owner`.
-2. Make two passwords, and keep them until step 7 in a password manager:
+2. Make two passwords, and keep them until step 7 in a password manager. Neon wants small letters, capitals, numbers and symbols, or it answers `insecure password`. These symbols are safe in an address:
 
    ```sh
-   openssl rand -hex 24   # MIGRATOR_PASSWORD
-   openssl rand -hex 24   # APP_PASSWORD
+   echo "Sg-$(openssl rand -hex 24)-Mk"   # MIGRATOR_PASSWORD
+   echo "Sg-$(openssl rand -hex 24)-Ak"   # APP_PASSWORD
    ```
 
 3. In the `monolith-backend` folder, on its `staging` branch, run this in `bash`. `read -rs` keeps what you paste off the screen and out of your shell history, and no password is part of a command that other programs can see.
@@ -40,7 +40,9 @@ The program signs in as `sangh_app`, which cannot change the tables. Only deploy
    unset PGHOST PGPASSWORD MIGRATOR_PASSWORD APP_PASSWORD
    ```
 
-   It prints lines such as `CREATE ROLE` and `GRANT`, and none with `ERROR`. It is safe to run again.
+   It prints lines such as `CREATE ROLE` and `GRANT`, and none with `ERROR`. It is safe to run again, but `unset` has cleared the four values, so enter them first.
+
+   If it says `could not translate host name`, your network's DNS does not find Neon. Add `--dns 8.8.8.8 --dns 1.1.1.1` after `docker run`.
 
 ## Build the two addresses for step 7
 
